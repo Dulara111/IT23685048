@@ -3,25 +3,35 @@ const { test, expect } = require('@playwright/test');
 test.describe('SLIIT ITPM - Unique Singlish to Sinhala Automation', () => {
   const targetURL = 'https://www.swifttranslator.com/';
 
+  // Setting to serial mode to avoid overwhelming the transliteration engine with 6 parallel workers
+  test.describe.configure({ mode: 'serial' });
+
   async function performTransliteration(page, text) {
-    await page.goto(targetURL, { waitUntil: 'networkidle' });
+    // Ensure the page is fully loaded before interacting [cite: 303]
+    await page.goto(targetURL, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    
     const inputArea = page.locator('textarea[placeholder*="Input Your Singlish"]');
     const outputArea = page.locator('div.whitespace-pre-wrap.overflow-y-auto.bg-slate-50');
 
-    await inputArea.fill(text);
-    
-    // For empty inputs, we just check visibility; for others, we wait for text [cite: 372]
+    // Click and clear to ensure a clean state
+    await inputArea.click();
+    await inputArea.clear();
+
+    // Using pressSequentially triggers real-time updates more reliably than fill() 
     if (text.trim().length > 0) {
-        await expect(outputArea).not.toBeEmpty({ timeout: 7000 });
+        await inputArea.pressSequentially(text, { delay: 20 });
+        // Increased timeout to 15 seconds to allow for network/engine latency 
+        await expect(outputArea).not.toBeEmpty({ timeout: 15000 });
     } else {
-        await expect(outputArea).toBeVisible({ timeout: 7000 });
+        await inputArea.fill(text);
+        await expect(outputArea).toBeVisible({ timeout: 10000 });
     }
 
     const result = await outputArea.textContent();
     return result ? result.trim() : '';
   }
 
-  // --- POSITIVE FUNCTIONAL TESTS (UPDATED TO MATCH ACTUAL ENGINE OUTPUT) ---
+  // --- POSITIVE FUNCTIONAL TESTS (24 CASES) ---
   const uniquePositives = [
     { id: 'Pos_Fun_0001', input: 'subha aluth avuruddak veeva!', expected: 'සුබ්හ අලුත් අවුරුඩ්ඩක් වේව!' }, 
     { id: 'Pos_Fun_0002', input: 'oyaata udhavvak ooneadha?', expected: 'ඔයාට උදව්වක් ඕනේද?' }, 
@@ -56,7 +66,7 @@ test.describe('SLIIT ITPM - Unique Singlish to Sinhala Automation', () => {
     });
   }
 
-  // --- NEGATIVE FUNCTIONAL TESTS ---
+  // --- NEGATIVE FUNCTIONAL TESTS (10 CASES) ---
   const uniqueNegatives = [
     { id: 'Neg_Fun_0001', input: 'mamagedharayanavaadhanmath' }, 
     { id: 'Neg_Fun_0002', input: '!!!???@@@###' }, 
@@ -65,9 +75,9 @@ test.describe('SLIIT ITPM - Unique Singlish to Sinhala Automation', () => {
     { id: 'Neg_Fun_0005', input: 'mama                     gedhara' }, 
     { id: 'Neg_Fun_0006', input: 'thx u so much' }, 
     { id: 'Neg_Fun_0007', input: 'JSON, HTML, REST, API' }, 
-    { id: 'Neg_Fun_0008', input: 'mata\n\nbath\n\ oonee' }, 
+    { id: 'Neg_Fun_0008', input: 'mata\n\nbath\n\noonee' }, 
     { id: 'Neg_Fun_0009', input: 'eyaa enavadha? ow enavaa! kavadadha??' },
-    { id: 'Neg_Fun_0010', input: '   ' }, // Fixed by checking visibility instead of text
+    { id: 'Neg_Fun_0010', input: '   ' }, 
   ];
 
   for (const tc of uniqueNegatives) {
@@ -77,7 +87,7 @@ test.describe('SLIIT ITPM - Unique Singlish to Sinhala Automation', () => {
     });
   }
 
-  // --- UI TEST ---
+  // --- UI TEST (1 CASE) ---
   test('Pos_UI_0001 - Dynamic Real-time Character Mapping', async ({ page }) => {
     await page.goto(targetURL);
     const inputArea = page.locator('textarea[placeholder*="Input Your Singlish"]');
